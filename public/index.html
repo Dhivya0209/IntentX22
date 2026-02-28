@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0a0a0f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="IntentX" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>IntentX</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;}
+    body{background:#0a0a0f;font-family:'Inter',-apple-system,sans-serif;overflow-x:hidden;}
+    @keyframes pulse{0%,100%{opacity:.3;transform:scale(1)}50%{opacity:1;transform:scale(1.3)}}
+    @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+    @keyframes loadBarGrow{0%{width:0%}15%{width:25%}40%{width:50%}65%{width:72%}85%{width:88%}100%{width:100%}}
+    @keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+    @keyframes slideIn{0%{transform:translateX(100%);opacity:0}100%{transform:translateX(0);opacity:1}}
+    @keyframes dotBounce{0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-6px)}}
+    ::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.08);border-radius:3px}
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script type="text/babel">
+const{useState,useEffect,useRef,useCallback}=React;
+
+const c={
+  bg:"#0a0a0f",bgCard:"#111118",bgHover:"#191920",
+  border:"rgba(255,255,255,0.06)",
+  text:"#EAEAEF",textSub:"#9A9AAF",textMuted:"#55556A",
+  accent:"#14B8A6",accentSub:"#5EEAD4",accentBg:"rgba(20,184,166,0.1)",accentBorder:"rgba(20,184,166,0.25)",
+  blue:"#0EA5E9",green:"#22C55E",red:"#EF4444",yellow:"#EAB308",
+  headerBg:"#08080D",sidebarBg:"#0C0C12",
+};
+
+const AUTHORIZED_USERS=[
+  {name:"Dhivya Kaliappan",email:"dhivya.kaliappan@zeb.co",password:"SANTHInkl$0209"},
+  {name:"Hemalekha Prabhakaran",email:"hemalekha.prabhakaran@zeb.co",password:"Hemalekha"},
+  {name:"Swethavarshini Muruganathan",email:"swethavarshini.muruganathan@zeb.co",password:"Swethavarshini"},
+];
+
+const DEFAULT_COMPETITORS_LIST=[
+  {id:1,name:"GlideFast Consulting",url:"https://www.linkedin.com/company/glidefast-consulting/",addedAt:new Date().toISOString(),postCount:0,lastChecked:null},
+  {id:2,name:"Thirdera",url:"https://www.linkedin.com/company/thirdera/",addedAt:new Date().toISOString(),postCount:0,lastChecked:null},
+  {id:3,name:"NewRocket",url:"https://www.linkedin.com/company/newrocket/",addedAt:new Date().toISOString(),postCount:0,lastChecked:null},
+];
+const DEFAULT_ICP="Financial services, Banking, Insurance — Director+ level — IT, Digital Transformation, Risk & Compliance teams";
+const COMPANY_NAME="zeb";
+const COMPANY_DESC="Strategy & management consulting for financial services";
+const INDUSTRY="SaaS, Marketing, Sales";
+
+const STEPS=[
+  {id:"dashboard",label:"Dashboard",icon:"◉"},
+  {id:"competitors",label:"Competitors",icon:"◫"},
+  {id:"watchposts",label:"Watch Posts",icon:"◈"},
+  {id:"campaigns",label:"Campaigns",icon:"◆"},
+  {id:"setup",label:"Comment Input",icon:"▤"},
+  {id:"signals",label:"Signal Detection",icon:"◇"},
+  {id:"scoring",label:"Intent Scoring",icon:"◇"},
+  {id:"drafts",label:"Message Drafts",icon:"▷"},
+  {id:"compliance",label:"Compliance",icon:"△"},
+  {id:"queue",label:"Review Queue",icon:"○"},
+  {id:"followups",label:"Follow-ups",icon:"◎"},
+];
+
+const SAMPLE_CSV=`Name,Role,Company,Comment,Post URL
+Anna Müller,Head of Digital Transformation,Deutsche Bank,"We've been evaluating consulting partners for our core banking modernization. The GlideFast approach seems promising but expensive.",https://linkedin.com/post/glidefast-101
+Raj Sharma,VP Risk & Compliance,HSBC,"Interesting perspective on regulatory compliance frameworks. How does this compare to what Thirdera offers?",https://linkedin.com/post/glidefast-101
+Sophie Laurent,CTO,BNP Paribas,"Our cloud transformation needs a partner who understands European banking regulations deeply.",https://linkedin.com/post/newrocket-202
+James O'Brien,Student,London School of Economics,"Great insights on fintech! Learning so much about digital banking.",https://linkedin.com/post/newrocket-202
+Maria Garcia,Director of IT Strategy,Santander,"Just completed an RFP process — none of the usual suspects truly understood our regulatory landscape.",https://linkedin.com/post/thirdera-303
+Tom Williams,Job Seeker,,"Looking for consulting roles in financial services. Any openings?",https://linkedin.com/post/thirdera-303
+Chen Wei,SVP Operations,Standard Chartered,"The intersection of ESG compliance and digital transformation is where we need deep expertise. Who's leading here?",https://linkedin.com/post/glidefast-404`;
+
+const SN_MAP={"first name":"name","last name":"name_last","first_name":"name","last_name":"name_last","job title":"role","title":"role","job_title":"role","company":"company","company name":"company","company_name":"company","comment":"comment","post url":"post_url","post_url":"post_url","url":"post_url","name":"name","role":"role"};
+function autoMapCSV(headers,rows){const mapping={};headers.forEach((h,i)=>{const k=h.toLowerCase().trim();if(SN_MAP[k])mapping[i]=SN_MAP[k]});return rows.map(row=>{const obj={name:"",role:"",company:"",comment:"",post_url:""};Object.entries(mapping).forEach(([i,f])=>{if(f==="name_last"&&obj.name)obj.name+=" "+row[i];else if(f==="name"&&obj.name)obj.name+=" "+row[i];else obj[f]=row[i]||""});return obj})}
+
+async function callClaude(sys,user){const res=await fetch("/api/claude",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,system:sys,messages:[{role:"user",content:user}]})});const data=await res.json();if(data.error)throw new Error(data.error.message||JSON.stringify(data.error));return data.content.filter(b=>b.type==="text").map(b=>b.text).join("\n")}
+function parseJSON(t){try{const m=t.match(/\[[\s\S]*\]/);if(m)return JSON.parse(m[0])}catch{}return null}
+function parseCSVRaw(text){const lines=text.trim().split("\n");if(lines.length<2)return{headers:[],rows:[]};const pr=line=>{const v=[];let cur="",inQ=false;for(const ch of line){if(ch==='"'){inQ=!inQ;continue}if(ch===","&&!inQ){v.push(cur.trim());cur="";continue}cur+=ch}v.push(cur.trim());return v};return{headers:pr(lines[0]),rows:lines.slice(1).map(pr)}}
+
+function FadeIn({children,delay=0,style={}}){const[v,setV]=useState(false);useEffect(()=>{const t=setTimeout(()=>setV(true),delay);return()=>clearTimeout(t)},[delay]);return React.createElement("div",{style:{opacity:v?1:0,transform:v?"translateY(0)":"translateY(12px)",transition:"opacity 0.45s cubic-bezier(0.16,1,0.3,1), transform 0.45s cubic-bezier(0.16,1,0.3,1)",...style}},children)}
+function Pulse(){return React.createElement("span",{style:{display:"inline-flex",alignItems:"center",gap:6}},React.createElement("span",{style:{width:6,height:6,borderRadius:"50%",background:c.accent,animation:"pulse 1.4s ease-in-out infinite"}}),React.createElement("span",{style:{fontSize:13,color:c.accentSub}},"Processing"))}
+function AppBg({children}){return React.createElement("div",{style:{minHeight:"100vh",background:c.bg,position:"relative",overflow:"hidden"}},React.createElement("div",{style:{position:"fixed",inset:0,zIndex:0,pointerEvents:"none",backgroundImage:"radial-gradient(rgba(20,184,166,0.025) 1px, transparent 1px)",backgroundSize:"32px 32px"}}),React.createElement("div",{style:{position:"fixed",top:"-20%",left:"50%",transform:"translateX(-50%)",width:800,height:500,borderRadius:"50%",zIndex:0,pointerEvents:"none",background:"radial-gradient(circle, rgba(20,184,166,0.05) 0%, transparent 65%)"}}),React.createElement("div",{style:{position:"fixed",bottom:"-10%",right:"-5%",width:500,height:400,borderRadius:"50%",zIndex:0,pointerEvents:"none",background:"radial-gradient(circle, rgba(14,165,233,0.03) 0%, transparent 65%)"}}),React.createElement("div",{style:{position:"relative",zIndex:1}},children))}
+
+function LoginPage({onAuth}){
+  const[email,setEmail]=useState("");const[password,setPassword]=useState("");const[showPass,setShowPass]=useState(false);const[error,setError]=useState("");const[shake,setShake]=useState(false);const[hoverBtn,setHoverBtn]=useState(false);
+  const doShake=()=>{setShake(true);setTimeout(()=>setShake(false),500)};
+  const handleLogin=()=>{
+    if(!email.trim()){setError("Enter your email");doShake();return}
+    if(!password.trim()){setError("Enter your password");doShake();return}
+    const user=AUTHORIZED_USERS.find(u=>u.email===email.toLowerCase().trim()&&u.password===password);
+    if(!user){setError("Access denied. Contact your administrator.");doShake();return}
+    setError("");onAuth({name:user.name,email:user.email});
+  };
+  const handleKey=e=>{if(e.key==="Enter")handleLogin()};
+  const is={width:"100%",padding:"12px 14px",background:"rgba(20,184,166,0.04)",border:"1px solid "+c.border,borderRadius:10,color:c.text,fontSize:14,outline:"none",boxSizing:"border-box",transition:"border 0.25s, background 0.25s"};
+
+  return React.createElement("div",{style:{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center"}},
+    React.createElement("div",{style:{width:420}},
+      React.createElement(FadeIn,{delay:0},React.createElement("div",{style:{textAlign:"center",marginBottom:48}},
+        React.createElement("div",{style:{width:60,height:60,borderRadius:16,background:"linear-gradient(135deg,"+c.accent+","+c.blue+")",display:"inline-flex",alignItems:"center",justifyContent:"center",fontSize:24,fontWeight:800,color:"#fff",boxShadow:"0 8px 32px rgba(20,184,166,0.3)",marginBottom:20,letterSpacing:-1}},"Ix"),
+        React.createElement("h1",{style:{fontSize:32,fontWeight:800,color:c.text,margin:0,letterSpacing:-1}},"IntentX"),
+        React.createElement("p",{style:{fontSize:14,color:c.textMuted,margin:"8px 0 0"}},"Intent-Based Outbound Intelligence"),
+        React.createElement("p",{style:{fontSize:12,color:c.textMuted,margin:"4px 0 0",opacity:0.6}},"Powered by "+COMPANY_NAME)
+      )),
+      React.createElement(FadeIn,{delay:120},React.createElement("div",{style:{background:"rgba(17,17,24,0.8)",backdropFilter:"blur(20px)",border:"1px solid "+c.border,borderRadius:16,padding:32,animation:shake?"shake 0.5s ease":"none"}},
+        React.createElement("h2",{style:{fontSize:18,fontWeight:600,color:c.text,margin:"0 0 4px"}},"Welcome back"),
+        React.createElement("p",{style:{fontSize:13,color:c.textMuted,margin:"0 0 28px"}},"Sign in with your zeb credentials"),
+        React.createElement("label",{style:{fontSize:12,fontWeight:500,color:c.textSub,display:"block",marginBottom:6}},"Work Email"),
+        React.createElement("input",{value:email,onChange:e=>setEmail(e.target.value),onKeyDown:handleKey,placeholder:"name@zeb.co",style:is,onFocus:e=>{e.target.style.borderColor=c.accent;e.target.style.background="rgba(20,184,166,0.06)"},onBlur:e=>{e.target.style.borderColor=c.border;e.target.style.background="rgba(20,184,166,0.04)"}}),
+        React.createElement("label",{style:{fontSize:12,fontWeight:500,color:c.textSub,display:"block",marginBottom:6,marginTop:18}},"Password"),
+        React.createElement("div",{style:{position:"relative"}},
+          React.createElement("input",{type:showPass?"text":"password",value:password,onChange:e=>setPassword(e.target.value),onKeyDown:handleKey,placeholder:"••••••••",style:{...is,paddingRight:48},onFocus:e=>{e.target.style.borderColor=c.accent;e.target.style.background="rgba(20,184,166,0.06)"},onBlur:e=>{e.target.style.borderColor=c.border;e.target.style.background="rgba(20,184,166,0.04)"}}),
+          React.createElement("button",{onClick:()=>setShowPass(!showPass),style:{position:"absolute",right:12,top:"50%",transform:"translateY(-50%)",background:"none",border:"none",color:c.textMuted,cursor:"pointer",fontSize:12}},showPass?"Hide":"Show")
+        ),
+        error&&React.createElement("div",{style:{marginTop:14,padding:"10px 14px",background:"rgba(239,68,68,0.08)",border:"1px solid rgba(239,68,68,0.2)",borderRadius:8,fontSize:12,color:c.red}},error),
+        React.createElement("button",{onClick:handleLogin,onMouseEnter:()=>setHoverBtn(true),onMouseLeave:()=>setHoverBtn(false),style:{width:"100%",padding:"12px 20px",marginTop:20,background:"linear-gradient(135deg,"+c.accent+","+c.blue+")",border:"none",borderRadius:10,color:"#fff",fontSize:14,fontWeight:600,cursor:"pointer",transition:"all 0.25s",boxShadow:hoverBtn?"0 4px 24px rgba(20,184,166,0.4)":"0 2px 8px rgba(20,184,166,0.2)",transform:hoverBtn?"translateY(-1px)":"none"}},"Sign in"),
+        React.createElement("div",{style:{marginTop:24,padding:"12px 16px",background:"rgba(20,184,166,0.04)",border:"1px solid "+c.border,borderRadius:10}},
+          React.createElement("p",{style:{fontSize:11,color:c.textMuted,margin:0,lineHeight:1.6}},"\u{1F512} Access restricted to authorized zeb team members only. Contact your administrator if you need access.")
+        )
+      )),
+      React.createElement(FadeIn,{delay:240},React.createElement("p",{style:{fontSize:11,color:c.textMuted,textAlign:"center",marginTop:28,opacity:0.5}},"\u00A9 "+new Date().getFullYear()+" "+COMPANY_NAME+" \u2014 IntentX v2.0"))
+    )
+  );
+}
+
+function LoadingPage({userName,onComplete}){
+  const[phase,setPhase]=useState(0);const[barDone,setBarDone]=useState(false);
+  const ls=[{label:"Authenticating zeb credentials",icon:"\u25C6"},{label:"Loading agent modules",icon:"\u25C8"},{label:"Initializing signal detection",icon:"\u25C7"},{label:"Connecting compliance engine",icon:"\u25B3"},{label:"Preparing workspace",icon:"\u25CB"}];
+  useEffect(()=>{const t=[];ls.forEach((_,i)=>{t.push(setTimeout(()=>setPhase(i+1),600+i*700))});t.push(setTimeout(()=>setBarDone(true),600+ls.length*700));t.push(setTimeout(onComplete,600+ls.length*700+800));return()=>t.forEach(clearTimeout)},[]);
+  return React.createElement("div",{style:{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center"}},
+    React.createElement("div",{style:{width:420}},
+      React.createElement(FadeIn,{delay:0},React.createElement("div",{style:{textAlign:"center",marginBottom:48}},
+        React.createElement("div",{style:{width:48,height:48,borderRadius:14,background:"linear-gradient(135deg,"+c.accent+","+c.blue+")",display:"inline-flex",alignItems:"center",justifyContent:"center",fontSize:20,fontWeight:800,color:"#fff",boxShadow:"0 8px 32px rgba(20,184,166,0.3)",marginBottom:16,animation:"float 3s ease-in-out infinite",letterSpacing:-1}},"Ix"),
+        React.createElement("h2",{style:{fontSize:20,fontWeight:600,color:c.text,margin:0}},"Welcome"+(userName?", "+userName.split(" ")[0]:"")),
+        React.createElement("p",{style:{fontSize:13,color:c.textMuted,margin:"6px 0 0"}},"Setting up your IntentX workspace")
+      )),
+      React.createElement(FadeIn,{delay:200},React.createElement("div",{style:{height:3,background:"rgba(255,255,255,0.04)",borderRadius:2,overflow:"hidden",marginBottom:36}},React.createElement("div",{style:{height:"100%",borderRadius:2,background:"linear-gradient(90deg,"+c.accent+","+c.blue+")",animation:"loadBarGrow "+(0.6+ls.length*0.7)+"s cubic-bezier(0.4,0,0.2,1) forwards"}}))),
+      React.createElement("div",{style:{display:"flex",flexDirection:"column",gap:4}},ls.map((s,i)=>{const done=phase>i,active=phase===i+1&&!barDone;return React.createElement(FadeIn,{key:i,delay:400+i*200},React.createElement("div",{style:{display:"flex",alignItems:"center",gap:14,padding:"10px 16px",borderRadius:10,background:active?c.accentBg:"transparent",transition:"all 0.35s"}},React.createElement("div",{style:{width:24,height:24,borderRadius:8,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:600,background:done?"rgba(34,197,94,0.15)":active?c.accentBg:"rgba(255,255,255,0.03)",border:"1px solid "+(done?"rgba(34,197,94,0.3)":active?c.accentBorder:c.border),color:done?c.green:active?c.accent:c.textMuted,transition:"all 0.35s"}},done?"\u2713":active?React.createElement("span",{style:{width:4,height:4,borderRadius:"50%",background:c.accent,animation:"pulse 1s infinite"}}):s.icon),React.createElement("span",{style:{fontSize:13,fontWeight:active?500:400,color:done?c.textSub:active?c.text:c.textMuted}},s.label),active&&React.createElement("span",{style:{marginLeft:"auto",fontSize:11,color:c.accentSub,animation:"pulse 1.4s infinite"}},"...")))})),
+      barDone&&React.createElement(FadeIn,{delay:0},React.createElement("div",{style:{textAlign:"center",marginTop:36}},React.createElement("p",{style:{fontSize:14,color:c.green,fontWeight:500,margin:0}},"Ready to go")))
+    )
+  );
+}
+
+function MainDashboard({session,onLogout}){
+  const[step,setStep]=useState(0);
+  const[competitorProfiles,setCompetitorProfiles]=useState(DEFAULT_COMPETITORS_LIST);
+  const[newCompName,setNewCompName]=useState("");const[newCompUrl,setNewCompUrl]=useState("");
+  const[watchedPosts,setWatchedPosts]=useState([]);
+  const[selectedCompForPost,setSelectedCompForPost]=useState(null);
+  const[newPostUrl,setNewPostUrl]=useState("");const[newPostTitle,setNewPostTitle]=useState("");
+  const competitorNames=competitorProfiles.map(cp=>cp.name).join(", ");
+  const addCompetitor=()=>{if(!newCompName.trim())return;setCompetitorProfiles(p=>[...p,{id:Date.now(),name:newCompName.trim(),url:newCompUrl.trim(),addedAt:new Date().toISOString(),postCount:0,lastChecked:null}]);setNewCompName("");setNewCompUrl("");log("Competitor added: "+newCompName.trim())};
+  const removeCompetitor=(id)=>setCompetitorProfiles(p=>p.filter(c=>c.id!==id));
+  const addWatchedPost=(compId)=>{if(!newPostUrl.trim())return;const comp=competitorProfiles.find(c=>c.id===compId);setWatchedPosts(p=>[...p,{id:Date.now(),competitorId:compId,competitorName:comp?.name||"Unknown",url:newPostUrl.trim(),title:newPostTitle.trim()||"Untitled Post",addedAt:new Date().toISOString(),status:"new"}]);setCompetitorProfiles(p=>p.map(c=>c.id===compId?{...c,postCount:(c.postCount||0)+1}:c));setNewPostUrl("");setNewPostTitle("");log("Post tracked: "+(newPostTitle.trim()||"Untitled")+" ("+comp?.name+")")};
+  const[icp,setIcp]=useState(DEFAULT_ICP);
+  const[inputMode,setInputMode]=useState("paste");
+  const[manualEntries,setManualEntries]=useState([{name:"",role:"",company:"",comment:""}]);
+  const addManualEntry=()=>setManualEntries(p=>[...p,{name:"",role:"",company:"",comment:""}]);
+  const updateManualEntry=(i,field,val)=>setManualEntries(p=>p.map((e,j)=>j===i?{...e,[field]:val}:e));
+  const removeManualEntry=(i)=>setManualEntries(p=>p.filter((_,j)=>j!==i));
+  const applyManualEntries=()=>{const valid=manualEntries.filter(e=>e.name.trim()&&e.comment.trim());if(!valid.length){return}const csv="Name,Role,Company,Comment,Post URL\n"+valid.map(e=>'"'+e.name+'","'+e.role+'","'+e.company+'","'+e.comment+'",""').join("\n");setCsvText(csv);setInputMode("paste");log("Added "+valid.length+" prospects manually")};
+  const[csvText,setCsvText]=useState(SAMPLE_CSV);
+  const[csvMapped,setCsvMapped]=useState(false);
+  const[prospects,setProspects]=useState([]);
+  const[scoredProspects,setScoredProspects]=useState([]);
+  const[draftedProspects,setDraftedProspects]=useState([]);
+  const[reviewedProspects,setReviewedProspects]=useState([]);
+  const[approvals,setApprovals]=useState({});
+  const[loading,setLoading]=useState(false);
+  const[error,setError]=useState("");
+  const[agentLog,setAgentLog]=useState([]);
+  const[exportMsg,setExportMsg]=useState("");
+  const[runAllPhase,setRunAllPhase]=useState(null);
+  const[chatOpen,setChatOpen]=useState(false);
+  const[chatMessages,setChatMessages]=useState([{role:"assistant",text:"Hi "+session.name.split(" ")[0]+"! I'm your IntentX assistant. Ask me anything about your prospects, scoring, or outreach strategy for "+COMPANY_NAME+"."}]);
+  const[chatInput,setChatInput]=useState("");
+  const[chatLoading,setChatLoading]=useState(false);
+  const[emailDrafts,setEmailDrafts]=useState({});
+  const[draftView,setDraftView]=useState({});
+  const[campaigns,setCampaigns]=useState([]);
+  const[activeCampaign,setActiveCampaign]=useState(null);
+  const[followUps,setFollowUps]=useState([]);
+  const[newCampName,setNewCampName]=useState("");
+  const fileRef=useRef();const logEndRef=useRef();const chatEndRef=useRef();
+
+  const log=useCallback(msg=>setAgentLog(p=>[...p,{time:new Date().toLocaleTimeString(),msg}]),[]);
+  useEffect(()=>{logEndRef.current?.scrollIntoView({behavior:"smooth"})},[agentLog]);
+  useEffect(()=>{chatEndRef.current?.scrollIntoView({behavior:"smooth"})},[chatMessages]);
+
+  const handleFileUpload=e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=ev=>{setCsvText(ev.target.result);setCsvMapped(false);log("File uploaded: "+file.name)};reader.readAsText(file)};
+
+  const exportToCSV=()=>{const ap=reviewedProspects.filter(p=>approvals[p.name]);if(!ap.length){setExportMsg("No approved messages");setTimeout(()=>setExportMsg(""),3000);return}const csv="Name,Role,Company,Score,Risk,LinkedIn Message,Email Subject,Email Body\n"+ap.map(p=>{const em=emailDrafts[p.name]||{};return'"'+p.name+'","'+p.role+'","'+p.company+'","'+p.score+'","'+p.risk_level+'","'+(p.draft_message||"").replace(/"/g,'""')+'","'+(em.subject||"").replace(/"/g,'""')+'","'+(em.body||"").replace(/"/g,'""')+'"'}).join("\n");const blob=new Blob([csv],{type:"text/csv"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="intentx-approved.csv";a.click();URL.revokeObjectURL(url);setExportMsg("CSV downloaded!");setTimeout(()=>setExportMsg(""),3000)};
+  const copyAll=()=>{const ap=reviewedProspects.filter(p=>approvals[p.name]);if(!ap.length){setExportMsg("No approved messages");setTimeout(()=>setExportMsg(""),3000);return}const text=ap.map(p=>{const em=emailDrafts[p.name];return"To: "+p.name+" ("+p.role+" @ "+p.company+")\n\n--- LinkedIn ---\n"+p.draft_message+"\n"+(em?"\n--- Email ---\nSubject: "+em.subject+"\n"+em.body:"")}).join("\n===\n\n");navigator.clipboard.writeText(text).then(()=>{setExportMsg("Copied!");setTimeout(()=>setExportMsg(""),3000)})};
+
+  const sendChat=async()=>{if(!chatInput.trim()||chatLoading)return;const msg=chatInput.trim();setChatInput("");setChatMessages(p=>[...p,{role:"user",text:msg}]);setChatLoading(true);try{const ctx="Company: "+COMPANY_NAME+" ("+COMPANY_DESC+")\nIndustry: "+INDUSTRY+"\nCompetitors: "+competitorNames+"\nICP: "+icp+"\nWatched Posts: "+watchedPosts.length+"\nProspects: "+JSON.stringify(scoredProspects.map(p=>({name:p.name,role:p.role,company:p.company,score:p.score,reason:p.score_reason,comment:p.comment})))+"\nDrafts: "+draftedProspects.length+"\nApproved: "+Object.values(approvals).filter(Boolean).length+"\nAll prospects: "+JSON.stringify(prospects.map(p=>({name:p.name,role:p.role,company:p.company,comment:p.comment})));const result=await callClaude("You are the AI assistant for IntentX, an outbound intelligence tool used by "+COMPANY_NAME+". "+COMPANY_NAME+" is a strategy & management consulting firm for financial services. Be concise (2-4 sentences). Here is session data:\n"+ctx,msg);setChatMessages(p=>[...p,{role:"assistant",text:result}])}catch(e){setChatMessages(p=>[...p,{role:"assistant",text:"Sorry, try again."}])}setChatLoading(false)};
+
+  const generateEmail=async p=>{if(emailDrafts[p.name])return;setEmailDrafts(prev=>({...prev,[p.name]:{loading:true}}));try{const result=await callClaude("You are an Email Drafting Agent for "+COMPANY_NAME+", a strategy consulting firm for financial services. Write a professional follow-up email. Format: first line 'Subject: ...' then blank line then body. 3-5 sentences. Reference their comment. Position "+COMPANY_NAME+"'s expertise. Be warm, not salesy.","Prospect: "+p.name+", "+p.role+" at "+p.company+"\nComment: \""+p.comment+"\"\nLinkedIn message sent: \""+p.draft_message+"\"\nCompetitors: "+competitors);const lines=result.split("\n");const subj=lines.find(l=>l.toLowerCase().startsWith("subject:"))?.replace(/^subject:\s*/i,"")||"Following up";const body=lines.filter(l=>!l.toLowerCase().startsWith("subject:")&&l.trim()).join("\n");setEmailDrafts(prev=>({...prev,[p.name]:{subject:subj,body,loading:false}}));log("Email draft: "+p.name)}catch(e){setEmailDrafts(prev=>({...prev,[p.name]:{subject:"Error",body:"Could not generate.",loading:false}}))}};
+
+  const runSignalDetection=async()=>{setLoading(true);setError("");try{const{headers,rows}=parseCSVRaw(csvText);const parsed=autoMapCSV(headers,rows).length?autoMapCSV(headers,rows):rows.map(r=>{const obj={};headers.forEach((h,j)=>obj[h.toLowerCase().trim()]=r[j]||"");return obj});if(!parsed.length)throw new Error("No data.");log("Parsed "+parsed.length+" commenters");const result=await callClaude("You are a Signal Detection Agent for "+COMPANY_NAME+". Filter irrelevant prospects (students, job seekers, irrelevant roles). Respond ONLY with JSON array: name, role, company, comment, post_url, relevant (boolean), filter_reason (string or null).","Competitors:"+competitorNames+"\nICP:"+icp+"\nCommenters:\n"+JSON.stringify(parsed)+"\nFilter these.");const data=parseJSON(result);if(!data)throw new Error("Parse error.");const rel=data.filter(p=>p.relevant);data.filter(p=>!p.relevant).forEach(p=>log("Filtered: "+p.name+" \u2014 "+p.filter_reason));log(rel.length+" relevant");setProspects(rel);setStep(8)}catch(e){setError(e.message)}setLoading(false)};
+
+  const runIntentScoring=async()=>{setLoading(true);setError("");try{log("Scoring...");const result=await callClaude("You are an Intent Scoring Agent for "+COMPANY_NAME+" ("+COMPANY_DESC+"). Score prospects High/Medium/Low considering: comment relevance to consulting/transformation needs, role seniority, financial services industry fit. Respond ONLY with JSON array: name, role, company, comment, post_url, score, score_reason.","Competitors:"+competitorNames+"\nICP:"+icp+"\nProspects:\n"+JSON.stringify(prospects));const data=parseJSON(result);if(!data)throw new Error("Parse error.");data.forEach(p=>log(p.name+": "+p.score));setScoredProspects(data);setStep(9)}catch(e){setError(e.message)}setLoading(false)};
+
+  const runMessageDrafting=async()=>{setLoading(true);setError("");try{const hi=scoredProspects.filter(p=>p.score==="High");if(!hi.length){setError("No high-intent prospects.");setLoading(false);return}log("Drafting for "+hi.length+"...");const result=await callClaude("You are a Message Drafting Agent for "+COMPANY_NAME+", a strategy consulting firm for financial services. Draft short personalized LinkedIn messages (~3-4 sentences). Reference their comment. Position "+COMPANY_NAME+"'s expertise. Ask a soft question. Respond ONLY with JSON array with all keys plus: draft_message.","Competitors:"+competitorNames+"\nICP:"+icp+"\nCompany: "+COMPANY_NAME+" \u2014 "+COMPANY_DESC+"\nProspects:\n"+JSON.stringify(hi));const data=parseJSON(result);if(!data)throw new Error("Parse error.");data.forEach(p=>log("Draft: "+p.name));setDraftedProspects(data);setStep(8)}catch(e){setError(e.message)}setLoading(false)};
+
+  const runComplianceReview=async()=>{setLoading(true);setError("");try{log("Compliance...");const result=await callClaude("You are a Compliance Review Agent. Review for spam risk, salesy tone, LinkedIn policy. Respond ONLY with JSON array with all keys plus: risk_level (Low/Medium/High), risk_flags (array of strings).","Review:\n"+JSON.stringify(draftedProspects));const data=parseJSON(result);if(!data)throw new Error("Parse error.");data.forEach(p=>log(p.name+": "+p.risk_level));setReviewedProspects(data);setStep(9)}catch(e){setError(e.message)}setLoading(false)};
+
+  const runAll=async()=>{setLoading(true);setError("");setRunAllPhase("signals");setStep(5);log("Starting full pipeline...");try{
+    // Step 1: Signal Detection
+    log("Phase 1/4: Signal Detection");setStep(5);
+    const{headers,rows}=parseCSVRaw(csvText);const parsed=autoMapCSV(headers,rows).length?autoMapCSV(headers,rows):rows.map(r=>{const obj={};headers.forEach((h,j)=>obj[h.toLowerCase().trim()]=r[j]||"");return obj});if(!parsed.length)throw new Error("No data.");log("Parsed "+parsed.length+" commenters");
+    const r1=await callClaude("You are a Signal Detection Agent for "+COMPANY_NAME+". Filter irrelevant prospects (students, job seekers, irrelevant roles). Respond ONLY with JSON array: name, role, company, comment, post_url, relevant (boolean), filter_reason (string or null).","Competitors:"+competitorNames+"\nICP:"+icp+"\nCommenters:\n"+JSON.stringify(parsed)+"\nFilter these.");
+    const d1=parseJSON(r1);if(!d1)throw new Error("Signal detection failed.");const rel=d1.filter(p=>p.relevant);d1.filter(p=>!p.relevant).forEach(p=>log("Filtered: "+p.name));log(rel.length+" relevant");setProspects(rel);setStep(4);
+
+    // Step 2: Intent Scoring
+    setRunAllPhase("scoring");log("Phase 2/4: Intent Scoring");
+    const r2=await callClaude("You are an Intent Scoring Agent for "+COMPANY_NAME+" ("+COMPANY_DESC+"). Score prospects High/Medium/Low considering: comment relevance to consulting/transformation needs, role seniority, financial services industry fit. Respond ONLY with JSON array: name, role, company, comment, post_url, score, score_reason.","Competitors:"+competitorNames+"\nICP:"+icp+"\nProspects:\n"+JSON.stringify(rel));
+    const d2=parseJSON(r2);if(!d2)throw new Error("Scoring failed.");d2.forEach(p=>log(p.name+": "+p.score));setScoredProspects(d2);setStep(5);
+
+    // Step 3: Message Drafting
+    setRunAllPhase("drafts");log("Phase 3/4: Message Drafting");
+    const hi=d2.filter(p=>p.score==="High");if(!hi.length){log("No high-intent prospects found.");setRunAllPhase(null);setLoading(false);return}
+    const r3=await callClaude("You are a Message Drafting Agent for "+COMPANY_NAME+", a strategy consulting firm for financial services. Draft short personalized LinkedIn messages (~3-4 sentences). Reference their comment. Position "+COMPANY_NAME+"'s expertise. Ask a soft question. Respond ONLY with JSON array with all keys plus: draft_message.","Competitors:"+competitorNames+"\nICP:"+icp+"\nCompany: "+COMPANY_NAME+" \u2014 "+COMPANY_DESC+"\nProspects:\n"+JSON.stringify(hi));
+    const d3=parseJSON(r3);if(!d3)throw new Error("Drafting failed.");d3.forEach(p=>log("Draft: "+p.name));setDraftedProspects(d3);setStep(6);
+
+    // Step 4: Compliance Review
+    setRunAllPhase("compliance");log("Phase 4/4: Compliance Review");
+    const r4=await callClaude("You are a Compliance Review Agent. Review for spam risk, salesy tone, LinkedIn policy. Respond ONLY with JSON array with all keys plus: risk_level (Low/Medium/High), risk_flags (array of strings).","Review:\n"+JSON.stringify(d3));
+    const d4=parseJSON(r4);if(!d4)throw new Error("Compliance failed.");d4.forEach(p=>log(p.name+": "+p.risk_level));setReviewedProspects(d4);
+
+    log("Pipeline complete! "+d4.length+" messages ready for review.");setStep(7);setRunAllPhase("done");setTimeout(()=>setRunAllPhase(null),3000);
+  }catch(e){setError(e.message);log("Error: "+e.message);setRunAllPhase(null)}setLoading(false)};
+
+  const toggleApproval=n=>{setApprovals(p=>({...p,[n]:!p[n]}));
+    // When approving, auto-create a follow-up reminder
+    const prospect=reviewedProspects.find(p=>p.name===n);
+    if(prospect&&!approvals[n]){
+      const dueDate=new Date();dueDate.setDate(dueDate.getDate()+5);
+      setFollowUps(prev=>{if(prev.find(f=>f.name===n))return prev;return[...prev,{name:n,role:prospect.role,company:prospect.company,score:prospect.score,approvedAt:new Date().toISOString(),dueDate:dueDate.toISOString(),status:"pending",campaign:activeCampaign?.name||"Default"}]});
+    }
+  };
+
+  // Campaign functions
+  const createCampaign=(name)=>{if(!name.trim())return;const camp={id:Date.now(),name:name.trim(),createdAt:new Date().toISOString(),icp,prospects:[],scored:[],drafted:[],reviewed:[],approvals:{},status:"active"};setCampaigns(p=>[...p,camp]);setActiveCampaign(camp);setNewCampName("");log("Campaign created: "+name);setStep(4)};
+
+  const saveCampaignSnapshot=()=>{if(!activeCampaign)return;setCampaigns(prev=>prev.map(c=>c.id===activeCampaign.id?{...c,icp,prospects,scored:scoredProspects,drafted:draftedProspects,reviewed:reviewedProspects,approvals:{...approvals},totalProspects:prospects.length,highIntent:scoredProspects.filter(p=>p.score==="High").length,draftsReady:draftedProspects.length,approvedCount:Object.values(approvals).filter(Boolean).length}:c))};
+
+  const loadCampaign=(camp)=>{setActiveCampaign(camp);setIcp(camp.icp||DEFAULT_ICP);setProspects(camp.prospects||[]);setScoredProspects(camp.scored||[]);setDraftedProspects(camp.drafted||[]);setReviewedProspects(camp.reviewed||[]);setApprovals(camp.approvals||{});log("Loaded campaign: "+camp.name);setStep(4)};
+
+  // Auto-save campaign when key data changes
+  useEffect(()=>{if(activeCampaign&&reviewedProspects.length>0)saveCampaignSnapshot()},[approvals,reviewedProspects]);
+
+  // Follow-up functions
+  const markFollowUp=(name,status)=>setFollowUps(prev=>prev.map(f=>f.name===name?{...f,status,respondedAt:status!=="pending"?new Date().toISOString():undefined}:f));
+  const snoozeFollowUp=(name)=>setFollowUps(prev=>prev.map(f=>{if(f.name!==name)return f;const nd=new Date();nd.setDate(nd.getDate()+3);return{...f,dueDate:nd.toISOString()}}));
+  const getDaysUntilDue=(d)=>{const diff=Math.ceil((new Date(d)-new Date())/(1000*60*60*24));return diff};
+
+
+  const SB=({score})=>{const m={High:{bg:"rgba(34,197,94,0.15)",color:c.green,border:"rgba(34,197,94,0.3)"},Medium:{bg:"rgba(234,179,8,0.15)",color:c.yellow,border:"rgba(234,179,8,0.3)"},Low:{bg:"rgba(139,148,158,0.1)",color:"#8B949E",border:"rgba(139,148,158,0.2)"}};const s=m[score]||m.Low;return React.createElement("span",{style:{background:s.bg,color:s.color,border:"1px solid "+s.border,padding:"3px 10px",borderRadius:6,fontSize:11,fontWeight:600}},score)};
+  const RB=({level})=>{const m={Low:{bg:"rgba(34,197,94,0.15)",color:c.green,border:"rgba(34,197,94,0.3)"},Medium:{bg:"rgba(234,179,8,0.15)",color:c.yellow,border:"rgba(234,179,8,0.3)"},High:{bg:"rgba(239,68,68,0.15)",color:c.red,border:"rgba(239,68,68,0.3)"}};const s=m[level]||m.Low;return React.createElement("span",{style:{background:s.bg,color:s.color,border:"1px solid "+s.border,padding:"3px 10px",borderRadius:6,fontSize:11,fontWeight:600}},level+" risk")};
+  const PC=({index,children,blc})=>React.createElement(FadeIn,{delay:80+index*50,style:{marginTop:10}},React.createElement("div",{style:{background:"rgba(17,17,24,0.6)",backdropFilter:"blur(8px)",border:"1px solid "+c.border,borderRadius:10,padding:18,borderLeft:blc?"3px solid "+blc:undefined,transition:"background 0.2s"},onMouseEnter:e=>e.currentTarget.style.background="rgba(25,25,32,0.8)",onMouseLeave:e=>e.currentTarget.style.background="rgba(17,17,24,0.6)"},children));
+  const ins={width:"100%",padding:"10px 14px",background:"rgba(10,10,15,0.6)",border:"1px solid "+c.border,borderRadius:8,color:c.text,fontSize:14,outline:"none",boxSizing:"border-box",transition:"border 0.2s"};
+  const AB=({onClick,label})=>React.createElement("button",{onClick,disabled:loading,style:{padding:"10px 24px",background:loading?c.bgHover:"linear-gradient(135deg,"+c.accent+","+c.blue+")",border:"none",borderRadius:8,color:"#fff",fontSize:13,fontWeight:600,cursor:loading?"default":"pointer",transition:"all 0.2s",opacity:loading?0.7:1},onMouseEnter:e=>!loading&&(e.target.style.boxShadow="0 0 20px rgba(20,184,166,0.3)"),onMouseLeave:e=>(e.target.style.boxShadow="none")},loading?React.createElement(Pulse,null):label);
+
+  const totalProspects=prospects.length;const highIntent=scoredProspects.filter(p=>p.score==="High").length;const draftsReady=draftedProspects.length;const approvedCount=Object.values(approvals).filter(Boolean).length;const overdueCount=followUps.filter(f=>f.status==="pending"&&getDaysUntilDue(f.dueDate)<=0).length;
+
+  const renderAnalytics=()=>React.createElement(FadeIn,null,
+    React.createElement("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:24}},React.createElement("div",null,React.createElement("h1",{style:{fontSize:24,fontWeight:600,color:c.text,margin:0}},"Dashboard"),React.createElement("p",{style:{fontSize:14,color:c.textMuted,margin:"6px 0 0"}},"Outbound pipeline overview")),React.createElement("div",{style:{textAlign:"right"}},React.createElement("div",{style:{fontSize:13,color:c.textSub}},session.name),React.createElement("div",{style:{fontSize:11,color:c.textMuted}},COMPANY_NAME))),
+    React.createElement(FadeIn,{delay:80},React.createElement("div",{style:{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:12,marginBottom:24}},
+      [{l:"Competitors",v:competitorProfiles.length,cl:c.blue},{l:"Posts",v:watchedPosts.length,cl:c.accent},{l:"High Intent",v:highIntent,cl:c.green},{l:"Approved",v:approvedCount,cl:c.green},{l:"Overdue",v:overdueCount,cl:overdueCount>0?c.red:c.textMuted}].map((s,i)=>React.createElement("div",{key:i,onClick:()=>{if(s.l==="Overdue"&&overdueCount>0)setStep(10);if(s.l==="Competitors")setStep(1);if(s.l==="Posts")setStep(2)},style:{background:"rgba(17,17,24,0.6)",border:"1px solid "+c.border,borderRadius:12,padding:"20px 16px",textAlign:"center",borderTop:"2px solid "+s.cl,cursor:s.l==="Overdue"||s.l==="Campaigns"?"pointer":"default",transition:"all 0.2s"},onMouseEnter:e=>(s.l==="Overdue"||s.l==="Campaigns")&&(e.currentTarget.style.borderColor=s.cl),onMouseLeave:e=>(e.currentTarget.style.borderColor=c.border)},React.createElement("div",{style:{fontSize:32,fontWeight:700,color:s.cl}},s.v),React.createElement("div",{style:{fontSize:12,color:c.textMuted,marginTop:4,textTransform:"uppercase",letterSpacing:1}},s.l))))),
+    React.createElement(FadeIn,{delay:160},React.createElement("div",{style:{background:"rgba(17,17,24,0.6)",border:"1px solid "+c.border,borderRadius:12,padding:24,marginBottom:16}},
+      React.createElement("h3",{style:{fontSize:15,fontWeight:600,color:c.text,margin:"0 0 20px"}},"Pipeline Funnel"),
+      [{l:"Raw Commenters",v:7,w:"100%",cl:c.textMuted},{l:"Relevant Prospects",v:totalProspects,w:totalProspects?(totalProspects/7)*100+"%":"0%",cl:c.accent},{l:"High Intent",v:highIntent,w:highIntent?(highIntent/7)*100+"%":"0%",cl:c.blue},{l:"Drafts Reviewed",v:draftsReady,w:draftsReady?(draftsReady/7)*100+"%":"0%",cl:c.yellow},{l:"Approved",v:approvedCount,w:approvedCount?(approvedCount/7)*100+"%":"0%",cl:c.green}].map((s,i)=>React.createElement("div",{key:i,style:{marginBottom:14}},React.createElement("div",{style:{display:"flex",justifyContent:"space-between",marginBottom:4}},React.createElement("span",{style:{fontSize:12,color:c.textSub}},s.l),React.createElement("span",{style:{fontSize:12,fontWeight:600,color:s.cl}},s.v)),React.createElement("div",{style:{height:6,background:"rgba(255,255,255,0.04)",borderRadius:3,overflow:"hidden"}},React.createElement("div",{style:{height:"100%",width:s.w,background:s.cl,borderRadius:3,transition:"width 0.8s cubic-bezier(0.16,1,0.3,1)",opacity:0.7}})))))),
+    React.createElement(FadeIn,{delay:240},React.createElement("div",{style:{background:"rgba(17,17,24,0.6)",border:"1px solid "+c.border,borderRadius:12,padding:24}},
+      React.createElement("h3",{style:{fontSize:15,fontWeight:600,color:c.text,margin:"0 0 16px"}},"Quick Actions"),
+      React.createElement("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
+        React.createElement("button",{onClick:()=>setStep(1),style:{padding:"10px 20px",background:c.accentBg,border:"1px solid "+c.accentBorder,borderRadius:8,color:c.accentSub,fontSize:13,fontWeight:500,cursor:"pointer"}},"Add Competitor"),
+        React.createElement("button",{onClick:()=>setStep(2),style:{padding:"10px 20px",background:c.accentBg,border:"1px solid "+c.accentBorder,borderRadius:8,color:c.accentSub,fontSize:13,fontWeight:500,cursor:"pointer"}},"Watch Posts"),
+        React.createElement("button",{onClick:()=>setStep(4),style:{padding:"10px 20px",background:c.accentBg,border:"1px solid "+c.accentBorder,borderRadius:8,color:c.accentSub,fontSize:13,fontWeight:500,cursor:"pointer"}},"Input Comments"),
+        React.createElement("button",{onClick:()=>{setStep(4);setTimeout(()=>runAll(),100)},style:{padding:"10px 20px",background:"linear-gradient(135deg,"+c.accent+","+c.blue+")",border:"none",borderRadius:8,color:"#fff",fontSize:13,fontWeight:600,cursor:"pointer",boxShadow:"0 2px 12px rgba(20,184,166,0.3)"}},"\u26A1 Run All (Sample Data)"),
+        overdueCount>0&&React.createElement("button",{onClick:()=>setStep(10),style:{padding:"10px 20px",background:"rgba(239,68,68,0.08)",border:"1px solid rgba(239,68,68,0.2)",borderRadius:8,color:c.red,fontSize:13,fontWeight:600,cursor:"pointer"}},"\u26A0 "+overdueCount+" Overdue Follow-up"+(overdueCount>1?"s":"")),
+        reviewedProspects.length>0&&React.createElement("button",{onClick:exportToCSV,style:{padding:"10px 20px",background:"rgba(34,197,94,0.08)",border:"1px solid rgba(34,197,94,0.2)",borderRadius:8,color:c.green,fontSize:13,fontWeight:500,cursor:"pointer"}},"Export CSV"),
+        reviewedProspects.length>0&&React.createElement("button",{onClick:copyAll,style:{padding:"10px 20px",background:"rgba(14,165,233,0.08)",border:"1px solid rgba(14,165,233,0.2)",borderRadius:8,color:c.blue,fontSize:13,fontWeight:500,cursor:"pointer"}},"Copy All")),
+      exportMsg&&React.createElement("p",{style:{fontSize:12,color:c.green,marginTop:10}},exportMsg)))
+  );
+
+  // ===== RENDER: Competitors =====
+  const renderCompetitors=()=>React.createElement(FadeIn,null,
+    React.createElement("h1",{style:{fontSize:24,fontWeight:600,color:c.text,margin:0}},"Competitor Profiles"),
+    React.createElement("p",{style:{fontSize:14,color:c.textMuted,margin:"6px 0 0"}},"Add competitor LinkedIn profiles to watch their posts and track comments."),
+    React.createElement(FadeIn,{delay:80},React.createElement("div",{style:{background:"rgba(17,17,24,0.6)",border:"1px solid "+c.border,borderRadius:12,padding:24,marginTop:24}},
+      React.createElement("div",{style:{fontSize:13,fontWeight:600,color:c.text,marginBottom:14}},"Add Competitor"),
+      React.createElement("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
+        React.createElement("input",{value:newCompName,onChange:e=>setNewCompName(e.target.value),onKeyDown:e=>{if(e.key==="Enter")addCompetitor()},placeholder:"Company name (e.g. GlideFast)",style:{...ins,flex:"1 1 200px"},onFocus:e=>e.target.style.borderColor=c.accent,onBlur:e=>e.target.style.borderColor=c.border}),
+        React.createElement("input",{value:newCompUrl,onChange:e=>setNewCompUrl(e.target.value),onKeyDown:e=>{if(e.key==="Enter")addCompetitor()},placeholder:"LinkedIn profile URL (optional)",style:{...ins,flex:"1 1 250px"},onFocus:e=>e.target.style.borderColor=c.accent,onBlur:e=>e.target.style.borderColor=c.border}),
+        React.createElement("button",{onClick:addCompetitor,style:{padding:"10px 20px",background:"linear-gradient(135deg,"+c.accent+","+c.blue+")",border:"none",borderRadius:8,color:"#fff",fontSize:13,fontWeight:600,cursor:"pointer"}},"+  Add")))),
+    React.createElement(FadeIn,{delay:160},React.createElement("div",{style:{marginTop:20}},
+      React.createElement("div",{style:{fontSize:12,fontWeight:500,color:c.textMuted,textTransform:"uppercase",letterSpacing:1,marginBottom:12}},competitorProfiles.length+" competitor"+(competitorProfiles.length!==1?"s":"")),
+      competitorProfiles.map((comp,i)=>React.createElement(FadeIn,{key:comp.id,delay:80+i*50,style:{marginTop:10}},
+        React.createElement("div",{style:{background:"rgba(17,17,24,0.6)",border:"1px solid "+c.border,borderRadius:12,padding:20,transition:"all 0.2s"},onMouseEnter:e=>e.currentTarget.style.borderColor="rgba(255,255,255,0.12)",onMouseLeave:e=>e.currentTarget.style.borderColor=c.border},
+          React.createElement("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},
+            React.createElement("div",{style:{display:"flex",alignItems:"center",gap:12}},
+              React.createElement("div",{style:{width:36,height:36,borderRadius:10,background:"rgba(167,139,250,0.1)",border:"1px solid rgba(167,139,250,0.25)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:700,color:"#A78BFA"}},comp.name.charAt(0)),
+              React.createElement("div",null,
+                React.createElement("span",{style:{fontSize:15,fontWeight:600,color:c.text}},comp.name),
+                comp.url&&React.createElement("div",{style:{fontSize:11,color:c.textMuted,marginTop:2}},comp.url.replace("https://www.linkedin.com/company/","").replace(/\/$/,"")),
+                React.createElement("span",{style:{fontSize:11,color:c.textMuted,marginLeft:comp.url?8:0}},comp.postCount+" post"+(comp.postCount!==1?"s":"")+" tracked"))),
+            React.createElement("div",{style:{display:"flex",gap:8}},
+              comp.url&&React.createElement("button",{onClick:()=>window.open(comp.url,"_blank"),style:{padding:"8px 16px",borderRadius:7,border:"1px solid "+c.accentBorder,background:c.accentBg,color:c.accentSub,fontSize:11,fontWeight:600,cursor:"pointer"}},"Check Posts"),
+              React.createElement("button",{onClick:()=>{setSelectedCompForPost(comp.id);setStep(2)},style:{padding:"8px 16px",borderRadius:7,border:"1px solid rgba(14,165,233,0.3)",background:"rgba(14,165,233,0.08)",color:c.blue,fontSize:11,fontWeight:600,cursor:"pointer"}},"Track Post"),
+              React.createElement("button",{onClick:()=>removeCompetitor(comp.id),style:{padding:"8px 16px",borderRadius:7,border:"1px solid rgba(239,68,68,0.2)",background:"transparent",color:c.red,fontSize:11,fontWeight:600,cursor:"pointer",opacity:0.6}},"\u2715")))))))),
+    React.createElement(FadeIn,{delay:240},React.createElement("div",{style:{marginTop:20,padding:20,background:"rgba(20,184,166,0.04)",border:"1px solid "+c.accentBorder,borderRadius:12}},
+      React.createElement("p",{style:{fontSize:13,color:c.textSub,margin:0,lineHeight:1.7}},"How it works: Click \"Check Posts\" to open the competitor's LinkedIn. Find a post with engagement, then click \"Track Post\" to log it. Go to Watch Posts to manage tracked posts, then Comment Input to paste comments for AI analysis.")))
+  );
+
+  // ===== RENDER: Watch Posts =====
+  const renderWatchPosts=()=>React.createElement(FadeIn,null,
+    React.createElement("h1",{style:{fontSize:24,fontWeight:600,color:c.text,margin:0}},"Watch Posts"),
+    React.createElement("p",{style:{fontSize:14,color:c.textMuted,margin:"6px 0 0"}},"Track competitor LinkedIn posts and load comments for analysis."),
+    React.createElement(FadeIn,{delay:80},React.createElement("div",{style:{background:"rgba(17,17,24,0.6)",border:"1px solid "+c.border,borderRadius:12,padding:24,marginTop:24}},
+      React.createElement("div",{style:{fontSize:13,fontWeight:600,color:c.text,marginBottom:14}},"Track a New Post"),
+      React.createElement("div",{style:{marginBottom:10}},
+        React.createElement("label",{style:{fontSize:11,fontWeight:600,color:c.textMuted,display:"block",marginBottom:6,textTransform:"uppercase",letterSpacing:0.5}},"Select Competitor"),
+        React.createElement("div",{style:{display:"flex",gap:6,flexWrap:"wrap"}},competitorProfiles.map(comp=>React.createElement("button",{key:comp.id,onClick:()=>setSelectedCompForPost(comp.id),style:{padding:"6px 14px",borderRadius:7,border:"1px solid "+(selectedCompForPost===comp.id?c.accentBorder:c.border),background:selectedCompForPost===comp.id?c.accentBg:"transparent",color:selectedCompForPost===comp.id?c.accentSub:c.textMuted,fontSize:12,fontWeight:600,cursor:"pointer",transition:"all 0.2s"}},comp.name)))),
+      React.createElement("div",{style:{display:"flex",gap:10,marginTop:12}},
+        React.createElement("input",{value:newPostUrl,onChange:e=>setNewPostUrl(e.target.value),placeholder:"LinkedIn post URL",style:{...ins,flex:2},onFocus:e=>e.target.style.borderColor=c.accent,onBlur:e=>e.target.style.borderColor=c.border}),
+        React.createElement("input",{value:newPostTitle,onChange:e=>setNewPostTitle(e.target.value),placeholder:"Post topic (e.g. Cloud Transformation)",style:{...ins,flex:2},onFocus:e=>e.target.style.borderColor=c.accent,onBlur:e=>e.target.style.borderColor=c.border}),
+        React.createElement("button",{onClick:()=>selectedCompForPost&&addWatchedPost(selectedCompForPost),disabled:!selectedCompForPost,style:{padding:"10px 20px",background:selectedCompForPost?"linear-gradient(135deg,"+c.accent+","+c.blue+")":"rgba(255,255,255,0.04)",border:"none",borderRadius:8,color:selectedCompForPost?"#fff":c.textMuted,fontSize:13,fontWeight:600,cursor:selectedCompForPost?"pointer":"default",opacity:selectedCompForPost?1:0.5}},"+  Track")))),
+    watchedPosts.length>0?React.createElement(FadeIn,{delay:160},React.createElement("div",{style:{marginTop:20}},
+      watchedPosts.map((post,i)=>React.createElement(FadeIn,{key:post.id,delay:80+i*50,style:{marginTop:10}},
+        React.createElement("div",{style:{background:"rgba(17,17,24,0.6)",border:"1px solid "+c.border,borderRadius:12,padding:18,borderLeft:"3px solid "+(post.status==="new"?c.blue:c.green)}},
+          React.createElement("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},
+            React.createElement("div",null,
+              React.createElement("div",{style:{fontSize:14,fontWeight:600,color:c.text}},post.title),
+              React.createElement("div",{style:{fontSize:12,color:"#A78BFA",marginTop:2}},post.competitorName),
+              React.createElement("div",{style:{fontSize:11,color:c.textMuted,marginTop:4}},post.url.substring(0,60)+(post.url.length>60?"...":""))),
+            React.createElement("div",{style:{display:"flex",gap:8,alignItems:"center"}},
+              post.url&&React.createElement("button",{onClick:()=>window.open(post.url,"_blank"),style:{padding:"6px 14px",borderRadius:6,border:"1px solid "+c.border,background:"transparent",color:c.textMuted,fontSize:11,fontWeight:600,cursor:"pointer"}},"Open"),
+              React.createElement("button",{onClick:()=>setStep(4),style:{padding:"6px 14px",borderRadius:6,border:"1px solid "+c.accentBorder,background:c.accentBg,color:c.accentSub,fontSize:11,fontWeight:600,cursor:"pointer"}},"Load Comments \u2192")))))))):
+    React.createElement(FadeIn,{delay:160},React.createElement("div",{style:{marginTop:32,textAlign:"center",padding:40,background:"rgba(17,17,24,0.4)",border:"1px dashed "+c.border,borderRadius:12}},
+      React.createElement("p",{style:{fontSize:14,color:c.textMuted}},"No posts tracked yet. Select a competitor above and add a post URL.")))
+  );
+
+  const renderSetup=()=>React.createElement(FadeIn,null,
+    React.createElement("h1",{style:{fontSize:24,fontWeight:600,color:c.text,margin:0}},"Comment Input"),
+    React.createElement("p",{style:{fontSize:14,color:c.textMuted,margin:"6px 0 0"}},"Paste comments from competitor posts for AI analysis. Watching: "+competitorNames),
+    React.createElement(FadeIn,{delay:80},React.createElement("div",{style:{background:"rgba(17,17,24,0.6)",backdropFilter:"blur(8px)",border:"1px solid "+c.border,borderRadius:12,padding:24,marginTop:24}},
+      React.createElement("label",{style:{fontSize:12,fontWeight:500,color:c.textSub,display:"block",marginBottom:6}},"Ideal Customer Profile"),
+      React.createElement("input",{value:icp,onChange:e=>setIcp(e.target.value),style:ins,onFocus:e=>e.target.style.borderColor=c.accent,onBlur:e=>e.target.style.borderColor=c.border}))),
+    React.createElement(FadeIn,{delay:160},React.createElement("div",{style:{background:"rgba(17,17,24,0.6)",backdropFilter:"blur(8px)",border:"1px solid "+c.border,borderRadius:12,padding:24,marginTop:16}},
+      React.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16}},
+        React.createElement("span",{style:{fontSize:14,fontWeight:500,color:c.text}},"Prospect Data"),
+        React.createElement("div",{style:{display:"flex",background:"rgba(10,10,15,0.6)",borderRadius:8,padding:2,border:"1px solid "+c.border}},["paste","upload","manual"].map(m=>React.createElement("button",{key:m,onClick:()=>setInputMode(m),style:{padding:"6px 14px",borderRadius:6,border:"none",cursor:"pointer",fontSize:11,fontWeight:600,background:inputMode===m?c.accentBg:"transparent",color:inputMode===m?c.accentSub:c.textMuted,transition:"all 0.2s"}},m==="paste"?"Paste CSV":m==="upload"?"Upload File":"Manual Entry")))),
+      inputMode==="paste"?
+        React.createElement("div",null,
+          React.createElement("textarea",{value:csvText,onChange:e=>setCsvText(e.target.value),style:{...ins,fontFamily:"'SF Mono',monospace",fontSize:12,minHeight:150,resize:"vertical",lineHeight:1.6,color:c.textSub},onFocus:e=>e.target.style.borderColor=c.accent,onBlur:e=>e.target.style.borderColor=c.border}),
+          React.createElement("p",{style:{fontSize:11,color:c.textMuted,marginTop:8,marginBottom:0}},"Paste commenter data as CSV (Name, Role, Company, Comment, Post URL).")):
+      inputMode==="upload"?
+        React.createElement("div",null,
+          React.createElement("input",{ref:fileRef,type:"file",accept:".csv,.tsv,.txt",onChange:handleFileUpload,style:{display:"none"}}),
+          React.createElement("button",{onClick:()=>fileRef.current?.click(),style:{width:"100%",padding:"36px 20px",background:"transparent",border:"1.5px dashed "+c.border,borderRadius:10,cursor:"pointer",color:c.textMuted,fontSize:13,transition:"all 0.25s"},onMouseEnter:e=>{e.target.style.borderColor=c.accent;e.target.style.color=c.accentSub},onMouseLeave:e=>{e.target.style.borderColor=c.border;e.target.style.color=c.textMuted}},"Click to upload CSV file"),
+          csvMapped&&React.createElement("p",{style:{fontSize:12,color:c.green,marginTop:10}},"\u2713 CSV format auto-mapped")):
+        React.createElement("div",null,
+          React.createElement("p",{style:{fontSize:12,color:c.textMuted,marginBottom:14}},"Add prospects manually. Name and Comment are required."),
+          manualEntries.map((entry,i)=>React.createElement("div",{key:i,style:{background:"rgba(10,10,15,0.4)",border:"1px solid "+c.border,borderRadius:10,padding:16,marginBottom:10,position:"relative"}},
+            manualEntries.length>1&&React.createElement("button",{onClick:()=>removeManualEntry(i),style:{position:"absolute",top:8,right:10,background:"none",border:"none",color:c.textMuted,cursor:"pointer",fontSize:14}},"\u2715"),
+            React.createElement("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}},
+              React.createElement("div",null,
+                React.createElement("label",{style:{fontSize:10,fontWeight:600,color:c.textMuted,display:"block",marginBottom:4,textTransform:"uppercase",letterSpacing:0.5}},"Name *"),
+                React.createElement("input",{value:entry.name,onChange:e=>updateManualEntry(i,"name",e.target.value),placeholder:"e.g. Anna Mueller",style:{...ins,fontSize:13,padding:"8px 12px"},onFocus:e=>e.target.style.borderColor=c.accent,onBlur:e=>e.target.style.borderColor=c.border})),
+              React.createElement("div",null,
+                React.createElement("label",{style:{fontSize:10,fontWeight:600,color:c.textMuted,display:"block",marginBottom:4,textTransform:"uppercase",letterSpacing:0.5}},"Role"),
+                React.createElement("input",{value:entry.role,onChange:e=>updateManualEntry(i,"role",e.target.value),placeholder:"e.g. VP Digital Transformation",style:{...ins,fontSize:13,padding:"8px 12px"},onFocus:e=>e.target.style.borderColor=c.accent,onBlur:e=>e.target.style.borderColor=c.border}))),
+            React.createElement("div",{style:{display:"grid",gridTemplateColumns:"1fr 2fr",gap:10}},
+              React.createElement("div",null,
+                React.createElement("label",{style:{fontSize:10,fontWeight:600,color:c.textMuted,display:"block",marginBottom:4,textTransform:"uppercase",letterSpacing:0.5}},"Company"),
+                React.createElement("input",{value:entry.company,onChange:e=>updateManualEntry(i,"company",e.target.value),placeholder:"e.g. Deutsche Bank",style:{...ins,fontSize:13,padding:"8px 12px"},onFocus:e=>e.target.style.borderColor=c.accent,onBlur:e=>e.target.style.borderColor=c.border})),
+              React.createElement("div",null,
+                React.createElement("label",{style:{fontSize:10,fontWeight:600,color:c.textMuted,display:"block",marginBottom:4,textTransform:"uppercase",letterSpacing:0.5}},"Comment / Post Engagement *"),
+                React.createElement("input",{value:entry.comment,onChange:e=>updateManualEntry(i,"comment",e.target.value),placeholder:"What they said on the competitor post...",style:{...ins,fontSize:13,padding:"8px 12px"},onFocus:e=>e.target.style.borderColor=c.accent,onBlur:e=>e.target.style.borderColor=c.border}))))),
+          React.createElement("div",{style:{display:"flex",gap:10,marginTop:4}},
+            React.createElement("button",{onClick:addManualEntry,style:{padding:"8px 16px",borderRadius:7,border:"1px dashed "+c.border,background:"transparent",color:c.textMuted,fontSize:12,fontWeight:500,cursor:"pointer",transition:"all 0.2s"},onMouseEnter:e=>{e.target.style.borderColor=c.accent;e.target.style.color=c.accentSub},onMouseLeave:e=>{e.target.style.borderColor=c.border;e.target.style.color=c.textMuted}},"+ Add Another Prospect"),
+            manualEntries.some(e=>e.name.trim()&&e.comment.trim())&&React.createElement("button",{onClick:applyManualEntries,style:{padding:"8px 16px",borderRadius:7,border:"none",background:c.accentBg,color:c.accentSub,fontSize:12,fontWeight:600,cursor:"pointer",border:"1px solid "+c.accentBorder}},"\u2713 Apply "+manualEntries.filter(e=>e.name.trim()&&e.comment.trim()).length+" Prospect"+(manualEntries.filter(e=>e.name.trim()&&e.comment.trim()).length>1?"s":""))))))),
+    React.createElement(FadeIn,{delay:240},React.createElement("div",{style:{display:"flex",gap:12,marginTop:20,alignItems:"center",flexWrap:"wrap"}},
+      React.createElement("button",{onClick:()=>{log("Mission configured");setStep(9)},style:{padding:"10px 24px",background:"transparent",border:"1px solid "+c.border,borderRadius:8,color:c.textSub,fontSize:13,fontWeight:500,cursor:"pointer"}},"Step by Step"),
+      React.createElement("button",{onClick:()=>{log("Mission configured");runAll()},disabled:loading,style:{padding:"12px 32px",background:loading?"rgba(20,184,166,0.2)":"linear-gradient(135deg,"+c.accent+","+c.blue+")",border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:loading?"default":"pointer",transition:"all 0.25s",boxShadow:loading?"none":"0 4px 20px rgba(20,184,166,0.3)",opacity:loading?0.8:1},onMouseEnter:e=>!loading&&(e.target.style.boxShadow="0 4px 28px rgba(20,184,166,0.5)"),onMouseLeave:e=>!loading&&(e.target.style.boxShadow="0 4px 20px rgba(20,184,166,0.3)")},loading?"\u26A1 Running...":"\u26A1 Run All"),
+      error&&React.createElement("span",{style:{fontSize:12,color:c.red}},error)),
+      runAllPhase&&React.createElement(FadeIn,{delay:0},React.createElement("div",{style:{marginTop:16,background:"rgba(17,17,24,0.6)",border:"1px solid "+c.accentBorder,borderRadius:12,padding:20}},
+        React.createElement("div",{style:{fontSize:12,fontWeight:600,color:c.accent,textTransform:"uppercase",letterSpacing:1,marginBottom:14}},runAllPhase==="done"?"\u2713 Pipeline Complete":"Running Pipeline..."),
+        React.createElement("div",{style:{display:"flex",gap:8}},
+          [{k:"signals",l:"Detect"},{k:"scoring",l:"Score"},{k:"drafts",l:"Draft"},{k:"compliance",l:"Review"}].map((ph,i)=>{const phases=["signals","scoring","drafts","compliance"];const ci=phases.indexOf(runAllPhase);const done=runAllPhase==="done"||phases.indexOf(ph.k)<ci;const active=ph.k===runAllPhase;return React.createElement("div",{key:ph.k,style:{flex:1,textAlign:"center"}},
+            React.createElement("div",{style:{height:4,borderRadius:2,background:done?c.green:active?"linear-gradient(90deg,"+c.accent+","+c.blue+")":"rgba(255,255,255,0.06)",transition:"all 0.5s",marginBottom:6}}),
+            React.createElement("span",{style:{fontSize:10,fontWeight:600,color:done?c.green:active?c.accent:c.textMuted}},done?"\u2713 "+ph.l:active?"\u25CF "+ph.l:ph.l))}))
+      ))));
+
+
+  const renderAgent=(title,desc,fn,btn,results)=>React.createElement(FadeIn,null,React.createElement("h1",{style:{fontSize:24,fontWeight:600,color:c.text,margin:0}},title),React.createElement("p",{style:{fontSize:14,color:c.textMuted,margin:"6px 0 0"}},desc),React.createElement(FadeIn,{delay:80},React.createElement("div",{style:{marginTop:20,display:"flex",alignItems:"center",gap:16}},React.createElement(AB,{onClick:fn,label:btn}),error&&React.createElement("span",{style:{fontSize:13,color:c.red}},error))),results);
+
+  const renderSignals=()=>renderAgent("Signal Detection","AI filters irrelevant contacts.",runSignalDetection,"Run Detection",prospects.length>0&&React.createElement(FadeIn,{delay:100},React.createElement("div",{style:{marginTop:24}},React.createElement("div",{style:{fontSize:12,fontWeight:500,color:c.textMuted,textTransform:"uppercase",letterSpacing:1,marginBottom:12}},prospects.length+" prospects"),prospects.map((p,i)=>React.createElement(PC,{key:i,index:i},React.createElement("div",null,React.createElement("span",{style:{fontWeight:600,fontSize:14,color:c.text}},p.name),React.createElement("span",{style:{color:c.textMuted,fontSize:13,marginLeft:10}},p.role+(p.company?" \u00B7 "+p.company:""))),React.createElement("p",{style:{fontSize:13,color:c.textSub,margin:"10px 0 0",fontStyle:"italic",borderLeft:"2px solid "+c.border,paddingLeft:12,lineHeight:1.6}},'"'+p.comment+'"'))))));
+
+  const renderScoring=()=>renderAgent("Intent Scoring","Ranking by relevance, seniority, and fit.",runIntentScoring,"Score Prospects",scoredProspects.length>0&&React.createElement(FadeIn,{delay:100},React.createElement("div",{style:{marginTop:24}},React.createElement("div",{style:{display:"flex",gap:12,marginBottom:16}},["High","Medium","Low"].map(s=>React.createElement("div",{key:s,style:{background:"rgba(17,17,24,0.6)",border:"1px solid "+c.border,borderRadius:8,padding:"8px 16px",display:"flex",alignItems:"center",gap:8}},React.createElement(SB,{score:s}),React.createElement("span",{style:{fontSize:13,color:c.textSub}},scoredProspects.filter(p=>p.score===s).length)))),scoredProspects.map((p,i)=>React.createElement(PC,{key:i,index:i},React.createElement("div",{style:{display:"flex",justifyContent:"space-between"}},React.createElement("div",null,React.createElement("span",{style:{fontWeight:600,fontSize:14,color:c.text}},p.name),React.createElement("span",{style:{color:c.textMuted,fontSize:13,marginLeft:10}},p.role+(p.company?" \u00B7 "+p.company:""))),React.createElement(SB,{score:p.score})),React.createElement("p",{style:{fontSize:13,color:c.textSub,margin:"10px 0 6px",fontStyle:"italic",borderLeft:"2px solid "+c.border,paddingLeft:12,lineHeight:1.6}},'"'+p.comment+'"'),React.createElement("p",{style:{fontSize:12,color:c.textMuted,margin:0}},p.score_reason))))));
+
+  const renderDrafts=()=>renderAgent("Message Drafts","LinkedIn messages + follow-up emails.",runMessageDrafting,"Draft Messages",draftedProspects.length>0&&React.createElement(FadeIn,{delay:100},React.createElement("div",{style:{marginTop:24}},draftedProspects.map((p,i)=>React.createElement(PC,{key:i,index:i},
+    React.createElement("div",{style:{display:"flex",justifyContent:"space-between",marginBottom:12}},React.createElement("span",{style:{fontWeight:600,fontSize:14,color:c.text}},p.name),React.createElement(SB,{score:p.score})),
+    React.createElement("div",{style:{display:"flex",gap:4,marginBottom:10}},
+      React.createElement("button",{onClick:()=>setDraftView(v=>({...v,[p.name]:undefined})),style:{padding:"5px 14px",borderRadius:6,border:"none",cursor:"pointer",fontSize:11,fontWeight:600,background:draftView[p.name]!=="email"?c.accentBg:"transparent",color:draftView[p.name]!=="email"?c.accentSub:c.textMuted}},"LinkedIn"),
+      React.createElement("button",{onClick:()=>{setDraftView(v=>({...v,[p.name]:"email"}));generateEmail(p)},style:{padding:"5px 14px",borderRadius:6,border:"none",cursor:"pointer",fontSize:11,fontWeight:600,background:draftView[p.name]==="email"?c.accentBg:"transparent",color:draftView[p.name]==="email"?c.accentSub:c.textMuted}},"Email")),
+    draftView[p.name]==="email"?
+      emailDrafts[p.name]?.loading?React.createElement("div",{style:{padding:16,textAlign:"center"}},React.createElement(Pulse,null)):
+      emailDrafts[p.name]?React.createElement("div",{style:{background:"rgba(10,10,15,0.6)",border:"1px solid rgba(14,165,233,0.25)",borderRadius:8,padding:16}},
+        React.createElement("div",{style:{fontSize:12,color:c.blue,fontWeight:600,marginBottom:8}},"Subject: "+emailDrafts[p.name].subject),
+        React.createElement("p",{style:{fontSize:13,color:c.textSub,margin:0,lineHeight:1.8,whiteSpace:"pre-wrap"}},emailDrafts[p.name].body),
+        React.createElement("button",{onClick:()=>{navigator.clipboard.writeText("Subject: "+emailDrafts[p.name].subject+"\n\n"+emailDrafts[p.name].body)},style:{marginTop:10,padding:"5px 12px",borderRadius:6,border:"1px solid "+c.border,background:"transparent",color:c.textMuted,fontSize:11,cursor:"pointer"}},"Copy email")):
+      React.createElement("div",{style:{padding:16,color:c.textMuted,fontSize:13}},"Generating..."):
+      React.createElement("div",{style:{background:"rgba(10,10,15,0.6)",border:"1px solid "+c.accentBorder,borderRadius:8,padding:16}},React.createElement("p",{style:{fontSize:13,color:c.textSub,margin:0,lineHeight:1.8,whiteSpace:"pre-wrap"}},p.draft_message)))))));
+
+  const renderCompliance=()=>renderAgent("Compliance Review","Spam risk, tone, and policy.",runComplianceReview,"Run Review",reviewedProspects.length>0&&React.createElement(FadeIn,{delay:100},React.createElement("div",{style:{marginTop:24}},reviewedProspects.map((p,i)=>React.createElement(PC,{key:i,index:i},React.createElement("div",{style:{display:"flex",justifyContent:"space-between",marginBottom:12}},React.createElement("span",{style:{fontWeight:600,fontSize:14,color:c.text}},p.name),React.createElement("div",{style:{display:"flex",gap:8}},React.createElement(SB,{score:p.score}),React.createElement(RB,{level:p.risk_level}))),React.createElement("div",{style:{background:"rgba(10,10,15,0.6)",border:"1px solid "+c.accentBorder,borderRadius:8,padding:16}},React.createElement("p",{style:{fontSize:13,color:c.textSub,margin:0,lineHeight:1.8,whiteSpace:"pre-wrap"}},p.draft_message)),p.risk_flags?.length>0&&React.createElement("div",{style:{marginTop:10,display:"flex",flexWrap:"wrap",gap:6}},p.risk_flags.map((f,j)=>React.createElement("span",{key:j,style:{background:"rgba(239,68,68,0.08)",color:c.red,border:"1px solid rgba(239,68,68,0.2)",padding:"3px 10px",borderRadius:6,fontSize:11}},f))))))));
+
+  const renderQueue=()=>{const ac=Object.values(approvals).filter(Boolean).length;return React.createElement(FadeIn,null,
+    React.createElement("h1",{style:{fontSize:24,fontWeight:600,color:c.text,margin:0}},"Review Queue"),
+    React.createElement("p",{style:{fontSize:14,color:c.textMuted,margin:"6px 0 0"}},"Approve or reject. ",React.createElement("span",{style:{color:c.accent}},"Nothing sends automatically.")),
+    React.createElement(FadeIn,{delay:80},React.createElement("div",{style:{display:"flex",gap:12,marginTop:20,marginBottom:16,flexWrap:"wrap",alignItems:"center"}},
+      React.createElement("div",{style:{background:"rgba(34,197,94,0.08)",border:"1px solid rgba(34,197,94,0.2)",borderRadius:10,padding:"14px 28px",textAlign:"center"}},React.createElement("div",{style:{fontSize:28,fontWeight:700,color:c.green}},ac),React.createElement("div",{style:{fontSize:11,color:c.textMuted,textTransform:"uppercase",letterSpacing:1}},"Approved")),
+      React.createElement("div",{style:{background:"rgba(255,255,255,0.03)",border:"1px solid "+c.border,borderRadius:10,padding:"14px 28px",textAlign:"center"}},React.createElement("div",{style:{fontSize:28,fontWeight:700,color:c.textSub}},reviewedProspects.length-ac),React.createElement("div",{style:{fontSize:11,color:c.textMuted,textTransform:"uppercase",letterSpacing:1}},"Pending")),
+      React.createElement("div",{style:{marginLeft:"auto",display:"flex",gap:8}},
+        React.createElement("button",{onClick:exportToCSV,style:{padding:"8px 16px",borderRadius:7,border:"1px solid rgba(34,197,94,0.3)",background:"rgba(34,197,94,0.08)",color:c.green,fontSize:12,fontWeight:600,cursor:"pointer"}},"Export CSV"),
+        React.createElement("button",{onClick:copyAll,style:{padding:"8px 16px",borderRadius:7,border:"1px solid "+c.accentBorder,background:c.accentBg,color:c.accentSub,fontSize:12,fontWeight:600,cursor:"pointer"}},"Copy All")))),
+    exportMsg&&React.createElement("p",{style:{fontSize:12,color:c.green,marginBottom:12}},exportMsg),
+    reviewedProspects.map((p,i)=>React.createElement(PC,{key:i,index:i,blc:approvals[p.name]?c.green:"transparent"},
+      React.createElement("div",{style:{display:"flex",justifyContent:"space-between",marginBottom:12}},React.createElement("div",null,React.createElement("span",{style:{fontWeight:600,fontSize:14,color:c.text}},p.name),React.createElement("span",{style:{color:c.textMuted,fontSize:13,marginLeft:10}},p.role+(p.company?" \u00B7 "+p.company:""))),React.createElement("div",{style:{display:"flex",gap:8}},React.createElement(SB,{score:p.score}),React.createElement(RB,{level:p.risk_level}))),
+      React.createElement("div",{style:{background:"rgba(10,10,15,0.6)",border:"1px solid "+c.accentBorder,borderRadius:8,padding:16,marginBottom:12}},React.createElement("p",{style:{fontSize:13,color:c.textSub,margin:0,lineHeight:1.8,whiteSpace:"pre-wrap"}},p.draft_message)),
+      React.createElement("button",{onClick:()=>toggleApproval(p.name),style:{padding:"8px 20px",borderRadius:7,border:"1px solid "+(approvals[p.name]?"rgba(34,197,94,0.3)":c.border),cursor:"pointer",fontSize:12,fontWeight:600,background:approvals[p.name]?"rgba(34,197,94,0.12)":"transparent",color:approvals[p.name]?c.green:c.textMuted,transition:"all 0.25s"}},approvals[p.name]?"\u2713 Approved":"Approve"))))};
+
+  const renderCampaigns=()=>React.createElement(FadeIn,null,
+    React.createElement("h1",{style:{fontSize:24,fontWeight:600,color:c.text,margin:0}},"Campaigns"),
+    React.createElement("p",{style:{fontSize:14,color:c.textMuted,margin:"6px 0 0"}},"Track multiple outreach missions separately."),
+    React.createElement(FadeIn,{delay:80},React.createElement("div",{style:{background:"rgba(17,17,24,0.6)",border:"1px solid "+c.border,borderRadius:12,padding:24,marginTop:24}},
+      React.createElement("div",{style:{fontSize:13,fontWeight:600,color:c.text,marginBottom:14}},"Create New Campaign"),
+      React.createElement("div",{style:{display:"flex",gap:10}},
+        React.createElement("input",{value:newCampName,onChange:e=>setNewCampName(e.target.value),onKeyDown:e=>{if(e.key==="Enter")createCampaign(newCampName)},placeholder:"e.g. Q1 Banking Outreach, Fujitsu Counter-Pitch...",style:{flex:1,padding:"10px 14px",background:"rgba(10,10,15,0.6)",border:"1px solid "+c.border,borderRadius:8,color:c.text,fontSize:13,outline:"none"},onFocus:e=>e.target.style.borderColor=c.accent,onBlur:e=>e.target.style.borderColor=c.border}),
+        React.createElement("button",{onClick:()=>createCampaign(newCampName),style:{padding:"10px 20px",background:"linear-gradient(135deg,"+c.accent+","+c.blue+")",border:"none",borderRadius:8,color:"#fff",fontSize:13,fontWeight:600,cursor:"pointer"}},"+  Create")))),
+    campaigns.length>0?React.createElement(FadeIn,{delay:160},React.createElement("div",{style:{marginTop:20}},
+      React.createElement("div",{style:{fontSize:12,fontWeight:500,color:c.textMuted,textTransform:"uppercase",letterSpacing:1,marginBottom:12}},campaigns.length+" campaign"+(campaigns.length>1?"s":"")),
+      campaigns.map((camp,i)=>{const isActive=activeCampaign?.id===camp.id;return React.createElement(FadeIn,{key:camp.id,delay:80+i*50,style:{marginTop:10}},React.createElement("div",{style:{background:isActive?"rgba(20,184,166,0.06)":"rgba(17,17,24,0.6)",border:"1px solid "+(isActive?c.accentBorder:c.border),borderRadius:12,padding:20,cursor:"pointer",transition:"all 0.2s",borderLeft:isActive?"3px solid "+c.accent:undefined},onClick:()=>loadCampaign(camp)},
+        React.createElement("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},
+          React.createElement("div",null,
+            React.createElement("div",{style:{display:"flex",alignItems:"center",gap:8}},
+              React.createElement("span",{style:{fontSize:16,fontWeight:700,color:c.text}},camp.name),
+              isActive&&React.createElement("span",{style:{padding:"2px 8px",borderRadius:4,fontSize:9,fontWeight:700,background:c.accentBg,border:"1px solid "+c.accentBorder,color:c.accentSub}},"ACTIVE")),
+            React.createElement("div",{style:{fontSize:11,color:c.textMuted,marginTop:4}},"Created "+new Date(camp.createdAt).toLocaleDateString())),
+          React.createElement("div",{style:{display:"flex",gap:16,textAlign:"center"}},
+            [{l:"Prospects",v:camp.totalProspects||0,cl:c.accent},{l:"High",v:camp.highIntent||0,cl:c.green},{l:"Drafts",v:camp.draftsReady||0,cl:c.blue},{l:"Approved",v:camp.approvedCount||0,cl:c.green}].map((s,j)=>React.createElement("div",{key:j},React.createElement("div",{style:{fontSize:18,fontWeight:700,color:s.cl}},s.v),React.createElement("div",{style:{fontSize:9,color:c.textMuted,textTransform:"uppercase",letterSpacing:0.5}},s.l)))))))}))):
+    React.createElement(FadeIn,{delay:160},React.createElement("div",{style:{marginTop:32,textAlign:"center",padding:40,background:"rgba(17,17,24,0.4)",border:"1px dashed "+c.border,borderRadius:12}},
+      React.createElement("div",{style:{fontSize:32,marginBottom:12}},"📋"),
+      React.createElement("p",{style:{fontSize:14,color:c.textMuted}},"No campaigns yet. Create one to start tracking."),
+      React.createElement("p",{style:{fontSize:12,color:c.textMuted,marginTop:8,opacity:0.6}},"Or use "Step by Step" / "Run All" from Mission Setup for a quick run."))),
+    activeCampaign&&React.createElement(FadeIn,{delay:200},React.createElement("div",{style:{marginTop:20,display:"flex",gap:10}},
+      React.createElement("button",{onClick:()=>setStep(2),style:{padding:"10px 20px",background:c.accentBg,border:"1px solid "+c.accentBorder,borderRadius:8,color:c.accentSub,fontSize:13,fontWeight:500,cursor:"pointer"}},"Continue to Setup \u2192"),
+      React.createElement("button",{onClick:()=>{setStep(2);setTimeout(()=>runAll(),100)},style:{padding:"10px 20px",background:"linear-gradient(135deg,"+c.accent+","+c.blue+")",border:"none",borderRadius:8,color:"#fff",fontSize:13,fontWeight:600,cursor:"pointer"}},"\u26A1 Run All")))
+  );
+
+  const renderFollowUps=()=>{
+    const pending=followUps.filter(f=>f.status==="pending");
+    const overdue=pending.filter(f=>getDaysUntilDue(f.dueDate)<=0);
+    const upcoming=pending.filter(f=>getDaysUntilDue(f.dueDate)>0);
+    const completed=followUps.filter(f=>f.status!=="pending");
+    return React.createElement(FadeIn,null,
+      React.createElement("h1",{style:{fontSize:24,fontWeight:600,color:c.text,margin:0}},"Follow-up Reminders"),
+      React.createElement("p",{style:{fontSize:14,color:c.textMuted,margin:"6px 0 0"}},"Auto-created when you approve a message. Reminds you in 5 days."),
+      React.createElement(FadeIn,{delay:80},React.createElement("div",{style:{display:"flex",gap:12,marginTop:20,marginBottom:20}},
+        [{l:"Overdue",v:overdue.length,cl:c.red},{l:"Due Soon",v:upcoming.length,cl:c.yellow},{l:"Replied",v:completed.filter(f=>f.status==="replied").length,cl:c.green},{l:"No Reply",v:completed.filter(f=>f.status==="no_reply").length,cl:c.textMuted}].map((s,i)=>React.createElement("div",{key:i,style:{background:"rgba(17,17,24,0.6)",border:"1px solid "+c.border,borderRadius:10,padding:"14px 20px",textAlign:"center",flex:1}},
+          React.createElement("div",{style:{fontSize:24,fontWeight:700,color:s.cl}},s.v),
+          React.createElement("div",{style:{fontSize:10,color:c.textMuted,textTransform:"uppercase",letterSpacing:1,marginTop:2}},s.l))))),
+      overdue.length>0&&React.createElement(FadeIn,{delay:120},
+        React.createElement("div",{style:{fontSize:12,fontWeight:600,color:c.red,textTransform:"uppercase",letterSpacing:1,marginBottom:10}},"\u26A0 Overdue ("+overdue.length+")"),
+        overdue.map((f,i)=>React.createElement(FadeIn,{key:f.name,delay:80+i*50,style:{marginTop:8}},React.createElement("div",{style:{background:"rgba(239,68,68,0.04)",border:"1px solid rgba(239,68,68,0.15)",borderRadius:10,padding:16,borderLeft:"3px solid "+c.red}},
+          React.createElement("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},
+            React.createElement("div",null,
+              React.createElement("span",{style:{fontWeight:600,fontSize:14,color:c.text}},f.name),
+              React.createElement("span",{style:{color:c.textMuted,fontSize:12,marginLeft:8}},f.role+" \u00B7 "+f.company),
+              React.createElement("div",{style:{fontSize:11,color:c.red,marginTop:4}},Math.abs(getDaysUntilDue(f.dueDate))+" days overdue"+(f.campaign!=="Default"?" \u00B7 "+f.campaign:""))),
+            React.createElement("div",{style:{display:"flex",gap:6}},
+              React.createElement("button",{onClick:()=>markFollowUp(f.name,"replied"),style:{padding:"6px 12px",borderRadius:6,border:"1px solid rgba(34,197,94,0.3)",background:"rgba(34,197,94,0.08)",color:c.green,fontSize:11,fontWeight:600,cursor:"pointer"}},"\u2713 Replied"),
+              React.createElement("button",{onClick:()=>markFollowUp(f.name,"no_reply"),style:{padding:"6px 12px",borderRadius:6,border:"1px solid "+c.border,background:"transparent",color:c.textMuted,fontSize:11,fontWeight:600,cursor:"pointer"}},"No Reply"),
+              React.createElement("button",{onClick:()=>snoozeFollowUp(f.name),style:{padding:"6px 12px",borderRadius:6,border:"1px solid rgba(234,179,8,0.3)",background:"rgba(234,179,8,0.06)",color:c.yellow,fontSize:11,fontWeight:600,cursor:"pointer"}},"Snooze 3d"))))))),
+      upcoming.length>0&&React.createElement(FadeIn,{delay:180},
+        React.createElement("div",{style:{fontSize:12,fontWeight:600,color:c.yellow,textTransform:"uppercase",letterSpacing:1,marginTop:24,marginBottom:10}},"Upcoming ("+upcoming.length+")"),
+        upcoming.map((f,i)=>React.createElement(FadeIn,{key:f.name,delay:80+i*50,style:{marginTop:8}},React.createElement("div",{style:{background:"rgba(17,17,24,0.6)",border:"1px solid "+c.border,borderRadius:10,padding:16}},
+          React.createElement("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},
+            React.createElement("div",null,
+              React.createElement("span",{style:{fontWeight:600,fontSize:14,color:c.text}},f.name),
+              React.createElement("span",{style:{color:c.textMuted,fontSize:12,marginLeft:8}},f.role+" \u00B7 "+f.company),
+              React.createElement("div",{style:{fontSize:11,color:c.yellow,marginTop:4}},"Due in "+getDaysUntilDue(f.dueDate)+" days"+(f.campaign!=="Default"?" \u00B7 "+f.campaign:""))),
+            React.createElement("div",{style:{display:"flex",gap:6}},
+              React.createElement("button",{onClick:()=>markFollowUp(f.name,"replied"),style:{padding:"6px 12px",borderRadius:6,border:"1px solid rgba(34,197,94,0.3)",background:"rgba(34,197,94,0.08)",color:c.green,fontSize:11,fontWeight:600,cursor:"pointer"}},"\u2713 Replied"),
+              React.createElement("button",{onClick:()=>markFollowUp(f.name,"no_reply"),style:{padding:"6px 12px",borderRadius:6,border:"1px solid "+c.border,background:"transparent",color:c.textMuted,fontSize:11,fontWeight:600,cursor:"pointer"}},"No Reply"))))))),
+      completed.length>0&&React.createElement(FadeIn,{delay:240},
+        React.createElement("div",{style:{fontSize:12,fontWeight:600,color:c.textMuted,textTransform:"uppercase",letterSpacing:1,marginTop:24,marginBottom:10}},"Completed ("+completed.length+")"),
+        completed.map((f,i)=>React.createElement(FadeIn,{key:f.name,delay:40+i*30,style:{marginTop:6}},React.createElement("div",{style:{background:"rgba(17,17,24,0.4)",border:"1px solid "+c.border,borderRadius:10,padding:14,opacity:0.7}},
+          React.createElement("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},
+            React.createElement("div",null,
+              React.createElement("span",{style:{fontWeight:600,fontSize:13,color:c.textSub}},f.name),
+              React.createElement("span",{style:{color:c.textMuted,fontSize:12,marginLeft:8}},f.role+" \u00B7 "+f.company)),
+            React.createElement("span",{style:{padding:"3px 10px",borderRadius:6,fontSize:10,fontWeight:600,background:f.status==="replied"?"rgba(34,197,94,0.1)":"rgba(255,255,255,0.04)",border:"1px solid "+(f.status==="replied"?"rgba(34,197,94,0.25)":c.border),color:f.status==="replied"?c.green:c.textMuted}},f.status==="replied"?"\u2713 Replied":"No Reply")))))),
+      followUps.length===0&&React.createElement(FadeIn,{delay:120},React.createElement("div",{style:{marginTop:32,textAlign:"center",padding:40,background:"rgba(17,17,24,0.4)",border:"1px dashed "+c.border,borderRadius:12}},
+        React.createElement("div",{style:{fontSize:32,marginBottom:12}},"🔔"),
+        React.createElement("p",{style:{fontSize:14,color:c.textMuted}},"No follow-ups yet."),
+        React.createElement("p",{style:{fontSize:12,color:c.textMuted,marginTop:8,opacity:0.6}},"Approve messages in the Review Queue \u2014 reminders are created automatically.")))
+    )};
+
+  const panels=[renderAnalytics,renderCompetitors,renderWatchPosts,renderCampaigns,renderSetup,renderSignals,renderScoring,renderDrafts,renderCompliance,renderQueue,renderFollowUps];
+
+  const chatPanel=chatOpen&&React.createElement("div",{style:{position:"fixed",right:24,bottom:80,width:380,maxHeight:520,background:"rgba(12,12,18,0.95)",backdropFilter:"blur(20px)",border:"1px solid "+c.border,borderRadius:16,display:"flex",flexDirection:"column",zIndex:100,animation:"slideIn 0.3s cubic-bezier(0.16,1,0.3,1)",boxShadow:"0 16px 48px rgba(0,0,0,0.5)"}},
+    React.createElement("div",{style:{padding:"14px 18px",borderBottom:"1px solid "+c.border,display:"flex",justifyContent:"space-between",alignItems:"center"}},React.createElement("div",{style:{display:"flex",alignItems:"center",gap:8}},React.createElement("div",{style:{width:8,height:8,borderRadius:"50%",background:c.green}}),React.createElement("span",{style:{fontSize:13,fontWeight:600,color:c.text}},"IntentX Assistant")),React.createElement("button",{onClick:()=>setChatOpen(false),style:{background:"none",border:"none",color:c.textMuted,cursor:"pointer",fontSize:16,padding:4}},"\u2715")),
+    React.createElement("div",{style:{flex:1,overflow:"auto",padding:16,display:"flex",flexDirection:"column",gap:10,maxHeight:360}},
+      chatMessages.map((m,i)=>React.createElement("div",{key:i,style:{display:"flex",justifyContent:m.role==="user"?"flex-end":"flex-start"}},React.createElement("div",{style:{maxWidth:"85%",padding:"10px 14px",borderRadius:m.role==="user"?"14px 14px 4px 14px":"14px 14px 14px 4px",background:m.role==="user"?"linear-gradient(135deg,"+c.accent+","+c.blue+")":"rgba(255,255,255,0.05)",border:m.role==="user"?"none":"1px solid "+c.border,fontSize:13,color:m.role==="user"?"#fff":c.textSub,lineHeight:1.6}},m.text))),
+      chatLoading&&React.createElement("div",{style:{display:"flex",gap:4,padding:"10px 14px"}},[0,1,2].map(i=>React.createElement("div",{key:i,style:{width:6,height:6,borderRadius:"50%",background:c.accentSub,animation:"dotBounce 1s ease-in-out "+i*0.15+"s infinite"}}))),
+      React.createElement("div",{ref:chatEndRef})),
+    React.createElement("div",{style:{padding:12,borderTop:"1px solid "+c.border,display:"flex",gap:8}},
+      React.createElement("input",{value:chatInput,onChange:e=>setChatInput(e.target.value),onKeyDown:e=>{if(e.key==="Enter")sendChat()},placeholder:"Ask about your prospects...",style:{flex:1,padding:"10px 14px",background:"rgba(255,255,255,0.04)",border:"1px solid "+c.border,borderRadius:10,color:c.text,fontSize:13,outline:"none"},onFocus:e=>e.target.style.borderColor=c.accent,onBlur:e=>e.target.style.borderColor=c.border}),
+      React.createElement("button",{onClick:sendChat,disabled:chatLoading,style:{padding:"10px 14px",background:"linear-gradient(135deg,"+c.accent+","+c.blue+")",border:"none",borderRadius:10,color:"#fff",fontSize:13,cursor:"pointer",fontWeight:600,opacity:chatLoading?0.5:1}},"\u2192")));
+
+  return React.createElement("div",{style:{color:c.text}},
+    React.createElement("header",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"14px 24px",borderBottom:"1px solid "+c.border,background:c.headerBg,backdropFilter:"blur(12px)"}},
+      React.createElement("div",{style:{display:"flex",alignItems:"center",gap:10}},
+        React.createElement("div",{style:{width:28,height:28,borderRadius:8,background:"linear-gradient(135deg,"+c.accent+","+c.blue+")",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:800,color:"#fff",letterSpacing:-0.5}},"Ix"),
+        React.createElement("span",{style:{fontSize:15,fontWeight:700,color:c.text}},"IntentX"),
+        React.createElement("span",{style:{fontSize:10,color:c.textMuted,marginLeft:4,padding:"2px 8px",background:c.accentBg,borderRadius:4}},"v2.0")),
+      React.createElement("div",{style:{display:"flex",alignItems:"center",gap:12}},
+        React.createElement("span",{style:{fontSize:12,color:c.textMuted}},step===0?"Dashboard":"Step "+step+"/"+(STEPS.length-1)),
+        React.createElement("div",{style:{width:28,height:28,borderRadius:"50%",background:c.accentBg,border:"1px solid "+c.accentBorder,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:600,color:c.accentSub}},session.name?.charAt(0)),
+        React.createElement("button",{onClick:onLogout,style:{background:"none",border:"none",color:c.textMuted,fontSize:12,cursor:"pointer"}},"Logout"))),
+    step>0&&React.createElement("div",{style:{height:2,background:"rgba(255,255,255,0.04)",overflow:"hidden",margin:"0 20px"}},React.createElement("div",{style:{height:"100%",background:"linear-gradient(90deg,"+c.accent+","+c.blue+")",width:(step/(STEPS.length-1))*100+"%",transition:"width 0.6s cubic-bezier(0.16,1,0.3,1)"}})),
+    React.createElement("div",{style:{display:"flex",maxWidth:1280,margin:"0 auto"}},
+      React.createElement("nav",{style:{width:220,flexShrink:0,padding:"20px 12px",borderRight:"1px solid "+c.border,minHeight:"calc(100vh - 53px)",background:c.sidebarBg}},
+        React.createElement("div",{style:{fontSize:11,fontWeight:500,color:c.textMuted,textTransform:"uppercase",letterSpacing:1,padding:"0 12px",marginBottom:10}},"Navigation"),
+        STEPS.map((s,i)=>{const active=i===step;return React.createElement("div",{key:s.id,onClick:()=>setStep(i),style:{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",borderRadius:8,marginBottom:2,cursor:"pointer",background:active?c.accentBg:"transparent",transition:"all 0.2s"},onMouseEnter:e=>!active&&(e.currentTarget.style.background=c.bgHover),onMouseLeave:e=>!active&&(e.currentTarget.style.background="transparent")},React.createElement("span",{style:{fontSize:12,color:active?c.accent:c.textMuted}},s.icon),React.createElement("span",{style:{fontSize:13,fontWeight:active?600:400,color:active?c.text:c.textSub}},s.label))}),
+        agentLog.length>0&&React.createElement("div",{style:{marginTop:28,borderTop:"1px solid "+c.border,paddingTop:16}},
+          React.createElement("div",{style:{fontSize:11,fontWeight:500,color:c.textMuted,textTransform:"uppercase",letterSpacing:1,padding:"0 12px",marginBottom:8}},"Activity"),
+          React.createElement("div",{style:{maxHeight:260,overflow:"auto",padding:"0 12px"}},agentLog.slice(-12).map((l,i)=>React.createElement("div",{key:i,style:{fontSize:11,color:c.textMuted,lineHeight:1.7,borderLeft:"1px solid "+c.border,paddingLeft:10,marginBottom:2}},l.msg)),React.createElement("div",{ref:logEndRef})))),
+      React.createElement("main",{style:{flex:1,padding:"28px 36px",minWidth:0,paddingBottom:80}},panels[step]())),
+    chatPanel,
+    React.createElement("button",{onClick:()=>setChatOpen(!chatOpen),style:{position:"fixed",right:24,bottom:24,width:48,height:48,borderRadius:"50%",background:"linear-gradient(135deg,"+c.accent+","+c.blue+")",border:"none",color:"#fff",fontSize:20,cursor:"pointer",boxShadow:"0 4px 20px rgba(20,184,166,0.4)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:100,transition:"all 0.2s"},onMouseEnter:e=>e.target.style.transform="scale(1.1)",onMouseLeave:e=>e.target.style.transform="scale(1)"},chatOpen?"\u2715":"\u{1F4AC}")
+  );
+}
+
+function App(){
+  const[view,setView]=useState("login");const[session,setSession]=useState(null);
+  const handleAuth=s=>{setSession(s);setView("loading")};
+  return React.createElement(AppBg,null,
+    view==="login"&&React.createElement(LoginPage,{onAuth:handleAuth}),
+    view==="loading"&&React.createElement(LoadingPage,{userName:session?.name,onComplete:()=>setView("dashboard")}),
+    view==="dashboard"&&session&&React.createElement(MainDashboard,{session,onLogout:()=>{setSession(null);setView("login")}})
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));
+</script>
+</body>
+</html>
